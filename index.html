@@ -259,19 +259,41 @@ const keys = new Set();
 
 /* ================= CAMERA RIG ================= */
 const DEFAULTS = { theta: Math.PI*.3, phi: Math.PI*.4, radius: 70 };
+let introT = 0;          // set by follow() to ease the radius onto a newly selected target
 
 function applyCamera(dt) {
+  // Smooth follow-cam: while a planet is focused, drift theta slightly with its orbit
+  // so the camera keeps circling the target and it stays framed.
+  if (followIdx >= 0 && followIdx < planets.length) {
+    const p = planets[followIdx];
+    if (cam.baseTheta == null) cam.baseTheta = Math.atan2(p.group.position.x, -p.group.position.z) - cam.theta;
+    const desired = Math.atan2(p.group.position.x, -p.group.position.z) + cam.baseTheta + .35;
+    let dTh = desired - cam.theta;
+    dTh = ((dTh + Math.PI) % (2*Math.PI) + 2*Math.PI) % (2*Math.PI) - Math.PI;
+    if (Math.abs(dTh) < .12) cam.theta += dTh * dt * .5;   // hold steady near alignment, otherwise drift
+  } else {
+    cam.baseTheta = null;                                   // cleared when leaving follow mode
+  }
   const offX = cam.radius * Math.sin(cam.phi) * Math.cos(cam.theta);
   const offY = cam.radius * Math.cos(cam.phi);
   const offZ = cam.radius * Math.sin(cam.phi) * Math.sin(cam.theta);
   camera.position.set(focus.x + offX, focus.y + offY, focus.z + offZ);
   camera.lookAt(focus);
+
+  // Gentle intro zoom easing when a new target was just locked.
+  if (introT > 0) {
+    const goal = followIdx >= 0 && followIdx < planets.length ? Math.min(DEFAULTS.radius, planets[followIdx].d.r * 9) : DEFAULTS.radius;
+    cam.radius += (goal - cam.radius) * Math.min(dt * .8, .1);
+    introT -= dt * .7;
+  }
 }
 
 /* ================= FOCUS / FOLLOW LOGIC ================= */
 function follow(i) {                       // -1 free, -2 sun, 0..7 planet
   if (i === 'free') i = -1; else i = parseInt(String(i), 10);
+  const prev = followIdx;
   followIdx = i;
+  if (i !== prev) introT = 1.6;              // smooth the radius onto the newly selected target (skip no-ops)
 
   targetSel.value = String(i);   // keep dropdown in sync with programmatic follows
 
@@ -292,7 +314,7 @@ function follow(i) {                       // -1 free, -2 sun, 0..7 planet
   // Only snap the dropdown UI in one place (handled by select handler / programmatic call).
 }
 
-function unfollow() { followIdx = -1; }
+function unfollow() { followIdx = -1; introT = 0; }
 
 /* ================= RAYCAST PICKING ================= */
 const raycaster = new THREE.Raycaster();
@@ -323,7 +345,7 @@ function pick(x, y) {
 
 /* ================= CAMERA ORBIT (drag) ================= */
 let dragging = false, lastX = 0, lastY = 0;
-renderer.domElement.addEventListener('pointerdown', e => { renderer.domElement.setPointerCapture(e.pointerId); dragging = true; lastX = e.clientX; lastY = e.clientY; });
+renderer.domElement.addEventListener('pointerdown', e => { renderer.domElement.setPointerCapture(e.pointerId); dragging = true; lastX = e.clientX; lastY = e.clientY; introT = 0; });
 renderer.domElement.addEventListener('pointermove', e => {
   if (!dragging) return;
   cam.theta -= (e.clientX - lastX) * .0052;
@@ -335,6 +357,7 @@ renderer.domElement.addEventListener('pointerup', () => { dragging = false; });
 
 /* ================= WHEEL ZOOM ================= */
 renderer.domElement.addEventListener('wheel', e => {
+  introT = 0;                                // manual zoom cancels the follow-ease
   zoom(e.deltaY > 0 ? 1.12 : 1/1.12);
 }, { passive: true });
 
