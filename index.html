@@ -87,11 +87,13 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x04060f);
 
 /* ================= PROCEDURAL TEXTURES ================= */
+/** Create an offscreen 2D canvas for procedural texture painting. Default 512x256 (equirectangular). */
 function canvas(w = 512, h = 256) {
   const c = document.createElement('canvas');
   c.width = w; c.height = h;
   return [c.getContext('2d'), c];
 }
+/** Scatter random rings/ellipses over ctx to imitate cratered surfaces (rocky planets & moons). */
 function craters(ctx, n, colors) {
   for (let i = 0; i < n; i++) {
     const r = Math.random() * 24 + 4;
@@ -101,6 +103,7 @@ function craters(ctx, n, colors) {
     ctx.fill();
   }
 }
+/** Paint wavy latitude stripes (gas-giant atmosphere bands) with randomly jittered edges. */
 function bands(ctx, colors) {
   let y = 0;
   while (y < 256) {
@@ -117,6 +120,7 @@ function bands(ctx, colors) {
     y += bh;
   }
 }
+/** Build a vertical top-to-bottom CanvasGradient filling the whole 512x256 surface. */
 function grad(ctx, c0, c1) {
   const g = ctx.createLinearGradient(0, 0, 0, 256);
   g.addColorStop(0, c0); g.addColorStop(1, c1);
@@ -144,6 +148,7 @@ const TEX = {};
 const sunSystem = new THREE.Group();   // Sun + planets; slow rotation gives overall life
 scene.add(sunSystem);
 
+/** Generate a radial-gradient sprite texture used for the Sun's additive-blended corona/glow. */
 function glowTexture(size, stops) {
   const c = document.createElement('canvas'); c.width = c.height = size;
   const ctx = c.getContext('2d');
@@ -261,6 +266,7 @@ const keys = new Set();
 const DEFAULTS = { theta: Math.PI*.3, phi: Math.PI*.4, radius: 70 };
 let introT = 0;          // set by follow() to ease the radius onto a newly selected target
 
+/** Position the camera from its spherical rig (theta/phi/radius) around focus; drifts azimuth with a followed planet and eases radius on target switch. */
 function applyCamera(dt) {
   // Smooth follow-cam: while a planet is focused, drift theta slightly with its orbit
   // so the camera keeps circling the target and it stays framed.
@@ -289,6 +295,7 @@ function applyCamera(dt) {
 }
 
 /* ================= FOCUS / FOLLOW LOGIC ================= */
+/** Switch the camera to follow a body: i = -1 (free), -2 (Sun), or a planets[] index. Also opens the info panel. */
 function follow(i) {                       // -1 free, -2 sun, 0..7 planet
   if (i === 'free') i = -1; else i = parseInt(String(i), 10);
   const prev = followIdx;
@@ -314,6 +321,7 @@ function follow(i) {                       // -1 free, -2 sun, 0..7 planet
   // Only snap the dropdown UI in one place (handled by select handler / programmatic call).
 }
 
+/** Leave follow mode: free view, focus drifts back to the system center. */
 function unfollow() { followIdx = -1; introT = 0; }
 
 /* ================= RAYCAST PICKING ================= */
@@ -330,6 +338,7 @@ renderer.domElement.addEventListener('pointerup', e => {
   if (!moved) pick(e.clientX, e.clientY);   // treat as click only if the pointer barely moved
 });
 
+/** Raycast through client coords (x,y); if a planet or the Sun is hit, follow it and show its info. */
 function pick(x, y) {
   ndc.x = (x / innerWidth) * 2 - 1;
   ndc.y = -((y / innerHeight) * 2 - 1);
@@ -361,6 +370,7 @@ renderer.domElement.addEventListener('wheel', e => {
   zoom(e.deltaY > 0 ? 1.12 : 1/1.12);
 }, { passive: true });
 
+/** Scale camera distance by factor (>1 pulls back, <1 pushes in), clamped per follow target. */
 function zoom(factor) {
   const min = followIdx >= 0 && followIdx < planets.length ? planets[followIdx].d.r * 3 : 8;
   cam.radius = Math.max(min, Math.min(650, cam.radius * factor));
@@ -375,6 +385,7 @@ addEventListener('keydown', e => {
 });
 addEventListener('keyup', e => keys.delete(e.code));
 
+/** Translate the focus point using held arrow/WASD keys, in camera-relative right/forward axes. */
 function pan(dt) {
   // Move the focus point relative to camera orientation; continuous while keys held.
   const speed = 42 * Math.max(cam.radius / 60, .5) * dt;
@@ -400,6 +411,7 @@ const infoRows = [
   ['Day length', d => d.info.dayLength],
   ['Moons', d => d.info.moons]
 ];
+/** Populate and slide in the info panel for a body: name, type, data rows, and a fun fact. */
 function showInfo(d) {
   document.getElementById('info-name').textContent = d.name;
   document.getElementById('info-type').textContent = d.info.type;
@@ -413,11 +425,13 @@ function showInfo(d) {
   document.getElementById('info-fact').textContent = d.info.fact;
   infoPanel.classList.add('show');
 }
+/** Slide the info panel out. */
 function hideInfo() { infoPanel.classList.remove('show'); }
 
 document.getElementById('info-close').addEventListener('click', hideInfo);
 
 /* ================= RESET VIEW ================= */
+/** Restore the default camera angle/distance and recentre the free-view focus. */
 function resetView() {
   cam.theta = DEFAULTS.theta; cam.phi = DEFAULTS.phi; cam.radius = DEFAULTS.radius;
   focus.set(0, 0, 0);
@@ -437,6 +451,7 @@ targetSel.addEventListener('change', () => follow(Number(targetSel.value)));
 const clock = new THREE.Clock();
 let firstFrame = true;
 
+/** Main render loop: advances orbits, spins, moons, then camera (focus follow → pan → rig) and renders. */
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), .05);
