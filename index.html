@@ -441,6 +441,14 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), .05);
 
+  // Orbital revolution around the Sun: angular speed ~ a / (orbit^2), keeping
+  // inner planets visibly faster than outer ones (innermost = 1 rad/s at t=0).
+  for (const p of planets) {
+    // Orbital speed falls off with distance like real orbits (innermost ~1 rad/s).
+    const orbitalSpeed = 20 / p.d.dist;
+    p.pivot.rotation.y += orbitalSpeed * dt;
+  }
+
   // Axial spin of every planet.
   for (const p of planets) p.spinMesh.rotation.y += p.d.spin * dt;
 
